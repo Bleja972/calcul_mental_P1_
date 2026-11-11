@@ -29,6 +29,7 @@
   .calc input { flex-basis: 3.1em; width: 3.1em; }
   .calc input:focus { border-color: var(--focus); }
   .actions { margin-top: 15px; }
+  .actions button:disabled { opacity: .6; cursor: default; }
   .feedback:empty { display: none; }
 </style>
 </head>
@@ -64,10 +65,10 @@
   </div>
 </div>
 <div class="content">
-  <p class="notice" id="batchInfo">Série 1 sur 3 — complète les 5 calculs.</p>
+  <p class="notice" id="roundInfo">Complète les 15 calculs, puis clique sur « Vérifier ».</p>
   <div class="grid" id="calcGrid"></div>
   <div class="actions">
-    <button class="check hidden" id="checkBtn">Vérifier</button>
+    <button class="check" id="checkBtn">Vérifier</button>
     <button id="newBtn">Nouvelle série</button>
     <button id="menuBtn">Retour au menu</button>
   </div>
@@ -77,8 +78,11 @@
 </div>
 <script>
 const SKILLS={1:{title:"Doubles"},2:{title:"Presque doubles"},3:{title:"Compléments à 10"},4:{title:"Ajouter ou soustraire des dizaines entières"},5:{title:"Sommes inférieures à 10"},6:{title:"Additions avec passage par 10"},7:{title:"Soustraire un nombre à 10"}};
-let currentSkill=null,exercises=[],answers=[],currentBatch=0,started=false,ended=false,remaining=180,timerId=null,fifthAnswerTimer=null,fifthSecondsLeft=0;
+let currentSkill=null,exercises=[],started=false,ended=false,remaining=180,timerId=null;
 const menuPage=document.getElementById('menuPage'),gamePage=document.getElementById('gamePage'),gameTitle=document.getElementById('gameTitle'),grid=document.getElementById('calcGrid'),timerEl=document.getElementById('timer'),scoreBadge=document.getElementById('scoreBadge'),result=document.getElementById('result');
+const roundInfo=document.getElementById('roundInfo');
+const checkBtn=document.getElementById('checkBtn');
+
 function randInt(a,b){return Math.floor(Math.random()*(b-a+1))+a}function choice(a){return a[Math.floor(Math.random()*a.length)]}function shuffle(a){const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}function keyOf(e){return e.text+'='+e.answer}
 function generateOne(skill){
 if(skill===1){const a=randInt(1,10);return{text:`${a} + ${a}`,answer:a+a}}
@@ -101,33 +105,41 @@ function generateBatch(skill){
 function generateExercises(skill){
   return [...generateBatch(skill),...generateBatch(skill),...generateBatch(skill)];
 }
-function resetTimer(){clearInterval(timerId);timerId=null;clearInterval(fifthAnswerTimer);fifthAnswerTimer=null;fifthSecondsLeft=0;started=false;ended=false;remaining=180;timerEl.textContent='3:00';timerEl.classList.remove('running','done')}
+function stopTimer(){
+  clearInterval(timerId);
+  timerId=null;
+  timerEl.classList.remove('running');
+}
+function resetTimer(){
+  stopTimer();
+  started=false;
+  ended=false;
+  remaining=180;
+  timerEl.textContent='3:00';
+  timerEl.classList.remove('done');
+}
 function updateTimer(){timerEl.textContent=`${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')}`}
-function startTimer(){if(started||ended)return;started=true;timerEl.classList.add('running');timerId=setInterval(()=>{remaining--;updateTimer();if(remaining<=0){clearInterval(timerId);timerId=null;endRound(true)}},1000)}
+function startTimer(){
+  if(started||ended)return;
+  started=true;
+  timerEl.classList.add('running');
+  timerId=setInterval(()=>{
+    remaining--;
+    updateTimer();
+    if(remaining===0)endRound(true);
+  },1000);
+}
 function renderGame(){
   resetTimer();
   scoreBadge.textContent='—';
   result.textContent='';
+  roundInfo.textContent='Complète les 15 calculs, puis clique sur « Vérifier ».';
+  checkBtn.disabled=false;
   exercises=generateExercises(currentSkill);
-  answers=Array(15).fill('');
-  currentBatch=0;
   gameTitle.textContent=SKILLS[currentSkill].title;
-  renderBatch();
-}
+  grid.replaceChildren();
 
-function renderBatch(){
-  if(ended)return;
-  clearInterval(fifthAnswerTimer);
-  fifthAnswerTimer=null;
-  fifthSecondsLeft=0;
-
-  grid.innerHTML='';
-  const startIndex=currentBatch*5;
-  const batchInfo=document.getElementById('batchInfo');
-  batchInfo.textContent=`Série ${currentBatch+1} sur 3 — complète les 5 calculs.`;
-
-  exercises.slice(startIndex,startIndex+5).forEach((ex,localIndex)=>{
-    const i=startIndex+localIndex;
+  exercises.forEach((ex,i)=>{
     const card=document.createElement('div');
     card.className='calc answer-entry';
     const row=document.createElement('div');
@@ -147,9 +159,7 @@ function renderBatch(){
         input.className='answer';
         input.inputMode='numeric';
         input.autocomplete='off';
-        input.dataset.index=i;
         input.setAttribute('aria-label',`Réponse ${i+1} : ${equation.replace('□','…')}`);
-        input.value=answers[i];
         row.appendChild(input);
       }else{
         const span=document.createElement('span');
@@ -162,124 +172,60 @@ function renderBatch(){
     grid.appendChild(card);
   });
 
-  const inputs=[...document.querySelectorAll('.answer')];
-
-  function advanceBatch(){
-    clearInterval(fifthAnswerTimer);
-    fifthAnswerTimer=null;
-    fifthSecondsLeft=0;
-    inputs.forEach(x=>x.disabled=true);
-
-    if(currentBatch<2){
-      currentBatch++;
-      renderBatch();
-    }else{
-      endRound(false);
-    }
-  }
-
-  function startFifthGracePeriod(){
-    if(fifthAnswerTimer || ended) return;
-
-    fifthSecondsLeft=15;
-    batchInfo.textContent=`5e réponse : encore ${fifthSecondsLeft} s pour terminer la saisie.`;
-
-    fifthAnswerTimer=setInterval(()=>{
-      fifthSecondsLeft--;
-      if(fifthSecondsLeft>0){
-        batchInfo.textContent=`5e réponse : encore ${fifthSecondsLeft} s pour terminer la saisie.`;
-      }else{
-        clearInterval(fifthAnswerTimer);
-        fifthAnswerTimer=null;
-        batchInfo.textContent='Passage à la série suivante…';
-        advanceBatch();
-      }
-    },1000);
-  }
-
-  inputs.forEach((inp,localIdx)=>{
-    inp.addEventListener('input',()=>{
-      const i=Number(inp.dataset.index);
-      answers[i]=inp.value.trim();
-
-      if(answers[i]!==''&&!started&&!ended) startTimer();
-
-      const batchStart=currentBatch*5;
-      const firstFourComplete=answers.slice(batchStart,batchStart+4).every(v=>v!=='');
-      const fifthHasStarted=answers[batchStart+4]!==''; 
-
-      if(firstFourComplete && fifthHasStarted && !ended){
-        const fifthIndex=batchStart+4;
-        const fifthValue=Number(answers[fifthIndex]);
-
-        // Si la 5e réponse est juste, on passe immédiatement à la série suivante.
-        if(fifthValue===exercises[fifthIndex].answer){
-          clearInterval(fifthAnswerTimer);
-          fifthAnswerTimer=null;
-          fifthSecondsLeft=0;
-          advanceBatch();
-        }else{
-          // Sinon, on laisse jusqu'à 15 secondes pour terminer/corriger la saisie.
-          startFifthGracePeriod();
-        }
-      }
+  const inputs=[...grid.querySelectorAll('.answer')];
+  inputs.forEach((input,index)=>{
+    input.addEventListener('input',()=>{
+      if(input.value.trim()!=='')startTimer();
     });
-
-    inp.addEventListener('keydown',e=>{
-      if(e.key==='Enter'){
-        e.preventDefault();
-
-        // Sur la 5e opération, Entrée permet de valider sans attendre les 15 secondes.
-        if(localIdx===4 && inp.value.trim()!==''){
-          answers[Number(inp.dataset.index)]=inp.value.trim();
-          advanceBatch();
-          return;
-        }
-
-        const next=inputs[localIdx+1];
-        if(next) next.focus();
-      }
+    input.addEventListener('keydown',event=>{
+      if(event.key!=='Enter')return;
+      event.preventDefault();
+      const next=inputs[index+1] || checkBtn;
+      next.focus();
     });
   });
-
-  if(inputs[0]) inputs[0].focus();
+  inputs[0]?.focus();
 }
 function endRound(fromTimer=false){
   if(ended)return;
   ended=true;
-  clearInterval(timerId);
-  timerId=null;
-  clearInterval(fifthAnswerTimer);
-  fifthAnswerTimer=null;
-  timerEl.classList.remove('running');
-
-  if(fromTimer){
-    remaining=0;
-    updateTimer();
-    timerEl.classList.add('done');
-  }
-
-  // Save whatever is currently visible before grading.
-  document.querySelectorAll('.answer').forEach(inp=>{
-    answers[Number(inp.dataset.index)]=inp.value.trim();
-    inp.disabled=true;
-  });
+  stopTimer();
+  checkBtn.disabled=true;
+  if(fromTimer)timerEl.classList.add('done');
 
   let score=0;
-  answers.forEach((val,i)=>{
-    if(val!=='' && Number(val)===exercises[i].answer) score++;
+  grid.querySelectorAll('.answer').forEach((input,index)=>{
+    const value=input.value.trim();
+    if(value!=='' && Number(value)===exercises[index].answer)score++;
+    input.disabled=true;
   });
-
   scoreBadge.textContent=`${score} / 15`;
   result.textContent=fromTimer
     ? `Temps écoulé ! Tu as ${score} réponse${score>1?'s':''} juste${score>1?'s':''} sur 15.`
     : `Série terminée : ${score} / 15.`;
-
-  const batchInfo=document.getElementById('batchInfo');
-  batchInfo.textContent='Les 15 calculs sont terminés.';
+  roundInfo.textContent='La série est terminée.';
 }
-function openSkill(skill){currentSkill=Number(skill);menuPage.classList.add('hidden');gamePage.classList.remove('hidden');renderGame();window.scrollTo({top:0,behavior:'smooth'})}
-document.querySelectorAll('[data-skill]').forEach(btn=>btn.addEventListener('click',()=>openSkill(btn.dataset.skill)));document.getElementById('checkBtn').addEventListener('click',()=>endRound(false));document.getElementById('newBtn').addEventListener('click',renderGame);document.getElementById('menuBtn').addEventListener('click',()=>{clearInterval(timerId);timerId=null;gamePage.classList.add('hidden');menuPage.classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})});
+function openSkill(skill){
+  currentSkill=Number(skill);
+  menuPage.classList.add('hidden');
+  gamePage.classList.remove('hidden');
+  renderGame();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+document.querySelectorAll('[data-skill]').forEach(button=>{
+  button.addEventListener('click',()=>openSkill(button.dataset.skill));
+});
+checkBtn.addEventListener('click',()=>endRound());
+document.getElementById('newBtn').addEventListener('click',()=>{
+  renderGame();
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+document.getElementById('menuBtn').addEventListener('click',()=>{
+  stopTimer();
+  gamePage.classList.add('hidden');
+  menuPage.classList.remove('hidden');
+  window.scrollTo({top:0,behavior:'smooth'});
+});
 </script>
 <script src="https://bleja972.github.io/assets/jeux-conseilles.js?v=1" data-recommendations='{"selector":"#result","match":"(?:terminée|écoulé)","games":[{"title":"Les poissons des nombres","url":"https://bleja972.github.io/chainesdecalculspoissons/"},{"title":"La course des calculs","url":"https://bleja972.github.io/HJDZGHJ/"}],"questions":false}'></script>
 </body>
