@@ -30,7 +30,15 @@
   .calc input:focus { border-color: var(--focus); }
   .actions { margin-top: 15px; }
   .actions button:disabled { opacity: .6; cursor: default; }
-  .feedback:empty { display: none; }
+  .feedback:empty { min-height: 0; padding: 0; }
+  .answer-feedback {
+    margin-top: 3px;
+    color: var(--muted);
+    font: 700 .8rem/1.2 system-ui, sans-serif;
+    text-shadow: none;
+  }
+  .answer-feedback.good { color: var(--green); }
+  .answer-feedback.bad { color: var(--red); }
 </style>
 </head>
 <body>
@@ -196,12 +204,30 @@ function endRound(fromTimer=false){
   let score=0;
   grid.querySelectorAll('.answer').forEach((input,index)=>{
     const value=input.value.trim();
-    if(value!=='' && Number(value)===exercises[index].answer)score++;
+    const feedback=document.createElement('span');
+    feedback.className='answer-feedback';
+
+    if(value===''){
+      feedback.textContent='Sans réponse';
+    }else if(Number(value)===exercises[index].answer){
+      score++;
+      input.classList.add('good');
+      feedback.classList.add('good');
+      feedback.textContent='✓ Juste';
+    }else{
+      input.classList.add('bad');
+      input.setAttribute('aria-invalid','true');
+      feedback.classList.add('bad');
+      feedback.textContent='✗ Faux';
+    }
+    feedback.id=`answer-feedback-${index+1}`;
+    input.setAttribute('aria-describedby',feedback.id);
+    input.closest('.calc').appendChild(feedback);
     input.disabled=true;
   });
   scoreBadge.textContent=`${score} / 15`;
   result.textContent=fromTimer
-    ? `Temps écoulé ! Tu as ${score} réponse${score>1?'s':''} juste${score>1?'s':''} sur 15.`
+    ? `Temps écoulé ! Score : ${score} / 15.`
     : `Série terminée : ${score} / 15.`;
   roundInfo.textContent='La série est terminée.';
 }
@@ -215,7 +241,10 @@ function openSkill(skill){
 document.querySelectorAll('[data-skill]').forEach(button=>{
   button.addEventListener('click',()=>openSkill(button.dataset.skill));
 });
-checkBtn.addEventListener('click',()=>endRound());
+checkBtn.addEventListener('click',()=>{
+  endRound();
+  requestAnimationFrame(()=>result.scrollIntoView({block:'nearest'}));
+});
 document.getElementById('newBtn').addEventListener('click',()=>{
   renderGame();
   window.scrollTo({top:0,behavior:'smooth'});
