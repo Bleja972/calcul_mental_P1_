@@ -40,7 +40,7 @@
   .answer-feedback.good { color: var(--green); }
   .answer-feedback.bad { color: var(--red); }
 </style>
-</head>
+<script src="https://bleja972.github.io/assets/export-calcul-ce1.js?v=2"></script></head>
 <body>
 <nav class="blog-nav" aria-label="Tous les jeux"><a href="/" target="_top">Voir tous les jeux</a></nav>
 
@@ -249,6 +249,7 @@ document.getElementById('newBtn').addEventListener('click',()=>{
   renderGame();
   window.scrollTo({top:0,behavior:'smooth'});
 });
+const pdfExport=document.createElement('button');pdfExport.type='button';pdfExport.className=document.getElementById('newBtn').className;pdfExport.textContent='Exporter les calculs en PDF';pdfExport.onclick=()=>window.exportCalculCE1(SKILLS[currentSkill].title,exercises.map(x=>x.text.includes('□')?x.text.replace(/□/g,'_'):x.text+' = _'));document.getElementById('newBtn').after(pdfExport);
 document.getElementById('menuBtn').addEventListener('click',()=>{
   stopTimer();
   gamePage.classList.add('hidden');
